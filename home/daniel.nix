@@ -48,8 +48,8 @@
       animations.enabled = true;
 
       exec-once = [
-        # Serpantinum desktop shell (Quickshell)
-        "quickshell -c serpantinum"
+        # Serpantinum desktop shell (Quickshell); entry component is Main.qml
+        "quickshell -c serpantinum Main.qml"
       ];
 
       bind = [
@@ -74,17 +74,17 @@
   };
 
   # --- Serpantinum via Quickshell ---------------------------------------------
-  # The upstream repo is vendored as a flake input (see flake.nix) and copied
-  # into ~/.config/quickshell/serpantinum. NOTE: upstream's entry point lives at
-  # src/quickshell/Main.qml — if quickshell doesn't pick it up automatically,
-  # point activeConfig at the right subdirectory or add a shell.qml shim.
+  # The upstream repo is vendored as a flake input (see flake.nix). Its QML
+  # entry point lives at src/quickshell/ inside the repo, so we point the
+  # quickshell config at that subdirectory — then ~/.config/quickshell/serpantinum
+  # contains shell.qml/Main.qml at its root, as quickshell expects.
   programs.quickshell = {
     enable = true;
     package = pkgs.quickshell;
     # configs is an attrset of name -> path; flake inputs are attrsets,
     # so pass the store path via .outPath
     configs = {
-      serpantinum = serpantinum.outPath;
+      serpantinum = "${serpantinum.outPath}/src/quickshell";
     };
     activeConfig = "serpantinum";
   };
