@@ -1,6 +1,9 @@
-{ lib, pkgs, ... }:
+{ lib, pkgs, zen-browser, ... }:
 
 let
+  # fed in via home-manager.extraSpecialArgs in flake.nix
+  zen = zen-browser.packages.${pkgs.stdenv.hostPlatform.system}.default;
+
   # Hyprland 0.57+ reads hyprland.lua only: settings map to `hl.<name>(...)`
   # calls and dispatchers are raw Lua, hence mkLuaInline.
   lua = lib.generators.mkLuaInline;
@@ -121,17 +124,19 @@ in
       };
 
       bind = [
-        (bind "SUPER + Return" ''hl.dsp.exec_cmd("${lib.getExe pkgs.kitty}")'')
-        (bind "SUPER + D" ''hl.dsp.exec_cmd("${lib.getExe pkgs.rofi} -show drun")'')
+        (bind "SUPER + T" ''hl.dsp.exec_cmd("${lib.getExe pkgs.kitty}")'')
+        (bind "SUPER + B" ''hl.dsp.exec_cmd("${zen}/bin/zen-beta")'')
+        (bind "SUPER + space" ''hl.dsp.exec_cmd("${lib.getExe pkgs.fuzzel}")'')
         (bind "SUPER + Q" "hl.dsp.window.close()")
         (bind "SUPER + M" "hl.dsp.exit()")
         (bind "SUPER + F" "hl.dsp.window.fullscreen()")
         (bind "SUPER + SHIFT + space" ''hl.dsp.window.float({ action = "toggle" })'')
         (bind "SUPER + L" ''hl.dsp.exec_cmd("${lib.getExe pkgs.hyprlock}")'')
+        (bind "SUPER + SHIFT + R" "hl.dsp.reload_config()")
 
-        # clipboard history (rofi + cliphist)
+        # clipboard history (fuzzel dmenu + cliphist)
         (bind "SUPER + V" ''
-          hl.dsp.exec_cmd([[sh -c '${lib.getExe pkgs.cliphist} list | ${lib.getExe pkgs.rofi} -dmenu -p clipboard | ${lib.getExe pkgs.cliphist} decode | ${pkgs.wl-clipboard}/bin/wl-copy']])
+          hl.dsp.exec_cmd([[sh -c '${lib.getExe pkgs.cliphist} list | ${lib.getExe pkgs.fuzzel} --dmenu | ${lib.getExe pkgs.cliphist} decode | ${pkgs.wl-clipboard}/bin/wl-copy']])
         '')
 
         # region screenshot: save to ~/Pictures/Screenshots and copy to clipboard
@@ -139,10 +144,21 @@ in
           hl.dsp.exec_cmd([[sh -c 'd="$HOME/Pictures/Screenshots"; mkdir -p "$d"; f="$d/$(date +%F_%H-%M-%S).png"; ${lib.getExe pkgs.grim} -g "$(${lib.getExe pkgs.slurp})" "$f" && ${pkgs.wl-clipboard}/bin/wl-copy < "$f"']])
         '')
 
+        # focus, swap and resize with the arrow keys
         (bind "SUPER + left" ''hl.dsp.focus({ direction = "left" })'')
         (bind "SUPER + right" ''hl.dsp.focus({ direction = "right" })'')
         (bind "SUPER + up" ''hl.dsp.focus({ direction = "up" })'')
         (bind "SUPER + down" ''hl.dsp.focus({ direction = "down" })'')
+
+        (bind "SUPER + SHIFT + left" ''hl.dsp.window.swap({ direction = "l" })'')
+        (bind "SUPER + SHIFT + right" ''hl.dsp.window.swap({ direction = "r" })'')
+        (bind "SUPER + SHIFT + up" ''hl.dsp.window.swap({ direction = "u" })'')
+        (bind "SUPER + SHIFT + down" ''hl.dsp.window.swap({ direction = "d" })'')
+
+        (bind "SUPER + CTRL + left" ''hl.dsp.window.resize({ x = -10, y = 0, relative = true })'')
+        (bind "SUPER + CTRL + right" ''hl.dsp.window.resize({ x = 10, y = 0, relative = true })'')
+        (bind "SUPER + CTRL + up" ''hl.dsp.window.resize({ x = 0, y = -10, relative = true })'')
+        (bind "SUPER + CTRL + down" ''hl.dsp.window.resize({ x = 0, y = 10, relative = true })'')
       ] ++ workspaceBinds;
     };
   };
@@ -422,10 +438,48 @@ in
       fi
     '';
 
+  # --- Launcher: fuzzel -------------------------------------------------------
+  # Wayland-native and tiny; rofi on Wayland means the X11 build or the
+  # rofi-wayland fork, which is a lot of surface for an app launcher.
+  programs.fuzzel = {
+    enable = true;
+    settings = {
+      main = {
+        font = "JetBrainsMono Nerd Font:size=12";
+        prompt = "  ";
+        icons-enabled = "yes";
+        terminal = "kitty";
+        lines = 8;
+        width = 42;
+        horizontal-pad = 18;
+        vertical-pad = 14;
+        inner-pad = 8;
+      };
+
+      colors = {
+        background = "141414ff";
+        text = "d0d0d0ff";
+        prompt = "808080ff";
+        input = "f0f0f0ff";
+        match = "ffffffff";
+        selection = "2a2a2aff";
+        "selection-text" = "ffffffff";
+        "selection-match" = "ffffffff";
+        border = "262626ff";
+      };
+
+      border = {
+        width = 1;
+        radius = 6;
+      };
+
+      dmenu.exit-immediately-if-empty = "yes";
+    };
+  };
+
   # --- Packages ---------------------------------------------------------------
   home.packages = with pkgs; [
     kitty
-    rofi
     wl-clipboard
     cliphist
     grim

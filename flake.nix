@@ -35,6 +35,9 @@
           {
             home-manager.useGlobalPkgs = true;
             home-manager.useUserPackages = true;
+            # specialArgs above only reaches NixOS modules; forward zen-browser
+            # so home/daniel.nix can reference the browser by store path.
+            home-manager.extraSpecialArgs = { inherit zen-browser; };
             home-manager.users.daniel = import ./home/daniel.nix;
           }
         ];
