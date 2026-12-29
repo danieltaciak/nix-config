@@ -1,4 +1,24 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
+
+let
+  # Hyprland 0.57 dropped the hyprlang (.conf) format: it reads hyprland.lua only.
+  # So the HM module must generate Lua (configType = "lua"), and settings map to
+  # `hl.<name>(...)` calls. Dispatchers are raw Lua, hence mkLuaInline.
+  lua = lib.generators.mkLuaInline;
+
+  # keybind helper: bind "SUPER + Return" "hl.dsp.exec_cmd(\"kitty\")"
+  bind = keys: dispatch: {
+    _args = [
+      keys
+      (lua dispatch)
+    ];
+  };
+
+  workspaceBinds = lib.concatMap (n: [
+    (bind "SUPER + ${toString n}" "hl.dsp.focus({ workspace = ${toString n} })")
+    (bind "SUPER + SHIFT + ${toString n}" "hl.dsp.window.move({ workspace = ${toString n} })")
+  ]) [ 1 2 3 4 ];
+in
 
 {
   home.username = "daniel";
@@ -7,59 +27,89 @@
   # --- Hyprland (minimal, bar only) -------------------------------------------
   wayland.windowManager.hyprland = {
     enable = true;
-    configType = "hyprlang"; # our settings are hyprlang, not lua
+    configType = "lua"; # Hyprland 0.57+ reads hyprland.lua, not hyprland.conf
     settings = {
       # HiDPI laptop screen: 2x scale
-      monitor = ", preferred, auto, 2";
+      monitor = {
+        output = "";
+        mode = "preferred";
+        position = "auto";
+        scale = 2;
+      };
 
       env = [
-        "XCURSOR_SIZE,24"
+        {
+          _args = [
+            "XCURSOR_SIZE"
+            "24"
+          ];
+        }
+        {
+          _args = [
+            "HYPRCURSOR_SIZE"
+            "24"
+          ];
+        }
       ];
 
-      input = {
-        kb_layout = "de";
-        touchpad = {
-          natural_scroll = true;
-          tap-to-click = true;
+      config = {
+        input = {
+          kb_layout = "de";
+          touchpad = {
+            natural_scroll = true;
+            tap_to_click = true;
+          };
+        };
+
+        general = {
+          gaps_in = 5;
+          gaps_out = 10;
+          border_size = 2;
+          col = {
+            active_border = {
+              colors = [
+                "rgba(89b4faff)"
+                "rgba(b4befeff)"
+              ];
+              angle = 45;
+            };
+            inactive_border = "rgba(595959aa)";
+          };
+        };
+
+        decoration = {
+          rounding = 8;
+        };
+
+        animations = {
+          enabled = true;
         };
       };
 
-      general = {
-        gaps_in = 5;
-        gaps_out = 10;
-        border_size = 2;
-        "col.active_border" = "rgba(89b4faff) rgba(b4befeff) 45deg";
-        "col.inactive_border" = "rgba(595959aa)";
+      # exec-once equivalent in the Lua config: a start hook.
+      # (HM's lua mode reserves `exec-once` for systemd integration only.)
+      # Absolute path: the bar must not depend on the session PATH under uwsm.
+      on = {
+        _args = [
+          "hyprland.start"
+          (lua ''
+            function()
+              hl.exec_cmd("${lib.getExe pkgs.waybar}")
+            end
+          '')
+        ];
       };
-
-      decoration = {
-        rounding = 8;
-      };
-
-      animations.enabled = true;
-
-      exec-once = [
-        "waybar" # the only shell component: a bar
-      ];
 
       bind = [
-        "SUPER, Return, exec, kitty"
-        "SUPER, D, exec, rofi -show drun"
-        "SUPER, Q, killactive"
-        "SUPER, M, exit"
-        "SUPER, left, movefocus, l"
-        "SUPER, right, movefocus, r"
-        "SUPER, up, movefocus, u"
-        "SUPER, down, movefocus, d"
-        "SUPER, 1, workspace, 1"
-        "SUPER, 2, workspace, 2"
-        "SUPER, 3, workspace, 3"
-        "SUPER, 4, workspace, 4"
-        "SUPER SHIFT, 1, movetoworkspace, 1"
-        "SUPER SHIFT, 2, movetoworkspace, 2"
-        "SUPER SHIFT, 3, movetoworkspace, 3"
-        "SUPER SHIFT, 4, movetoworkspace, 4"
-      ];
+        (bind "SUPER + Return" ''hl.dsp.exec_cmd("kitty")'')
+        (bind "SUPER + D" ''hl.dsp.exec_cmd("rofi -show drun")'')
+        (bind "SUPER + Q" "hl.dsp.window.close()")
+        (bind "SUPER + M" "hl.dsp.exit()")
+        (bind "SUPER + left" ''hl.dsp.focus({ direction = "left" })'')
+        (bind "SUPER + right" ''hl.dsp.focus({ direction = "right" })'')
+        (bind "SUPER + up" ''hl.dsp.focus({ direction = "up" })'')
+        (bind "SUPER + down" ''hl.dsp.focus({ direction = "down" })'')
+      ] ++ workspaceBinds;
     };
   };
 
