@@ -62,19 +62,25 @@
   programs.hyprland = {
     enable = true;
     xwayland.enable = true;
-    # withUWSM installs hyprland-uwsm.desktop, the session entry uwsm needs
-    package = pkgs.hyprland.override { withUWSM = true; };
+    # installs the hyprland-uwsm.desktop session entry uwsm needs
+    withUWSM = true;
   };
 
   # uwsm: session manager — launching Hyprland directly is discouraged
   programs.uwsm.enable = true;
 
+  # Wrapper so greetd/tuigreet doesn't mangle uwsm's arguments
+  let
+    startHyprlandUwsm = pkgs.writeShellScript "start-hyprland-uwsm" ''
+      exec ${pkgs.uwsm}/bin/uwsm start hyprland-uwsm.desktop
+    '';
+  in
   # Login via greetd/tuigreet, launching Hyprland through uwsm.
   services.greetd = {
     enable = true;
     settings = {
       default_session = {
-        command = "${pkgs.tuigreet}/bin/tuigreet --time --cmd ${pkgs.uwsm}/bin/uwsm start hyprland-uwsm.desktop";
+        command = "${pkgs.tuigreet}/bin/tuigreet --time --cmd ${startHyprlandUwsm}";
         user = "greeter";
       };
     };
