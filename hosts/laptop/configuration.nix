@@ -62,6 +62,8 @@
   programs.hyprland = {
     enable = true;
     xwayland.enable = true;
+    # withUWSM installs hyprland-uwsm.desktop, the session entry uwsm needs
+    package = pkgs.hyprland.override { withUWSM = true; };
   };
 
   # uwsm: session manager — launching Hyprland directly is discouraged
@@ -72,7 +74,7 @@
     enable = true;
     settings = {
       default_session = {
-        command = "${pkgs.tuigreet}/bin/tuigreet --time --cmd ${pkgs.uwsm}/bin/uwsm start hyprland.desktop";
+        command = "${pkgs.tuigreet}/bin/tuigreet --time --cmd ${pkgs.uwsm}/bin/uwsm start hyprland-uwsm.desktop";
         user = "greeter";
       };
     };
