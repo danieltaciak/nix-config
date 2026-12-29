@@ -4,6 +4,12 @@
   zen-browser,
   ...
 }:
+let
+  # Wrapper so greetd/tuigreet doesn't mangle uwsm's arguments
+  startHyprlandUwsm = pkgs.writeShellScript "start-hyprland-uwsm" ''
+    exec ${pkgs.uwsm}/bin/uwsm start hyprland-uwsm.desktop
+  '';
+in
 
 {
   imports = [
@@ -69,12 +75,6 @@
   # uwsm: session manager — launching Hyprland directly is discouraged
   programs.uwsm.enable = true;
 
-  # Wrapper so greetd/tuigreet doesn't mangle uwsm's arguments
-  let
-    startHyprlandUwsm = pkgs.writeShellScript "start-hyprland-uwsm" ''
-      exec ${pkgs.uwsm}/bin/uwsm start hyprland-uwsm.desktop
-    '';
-  in
   # Login via greetd/tuigreet, launching Hyprland through uwsm.
   services.greetd = {
     enable = true;
