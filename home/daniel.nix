@@ -7,6 +7,7 @@
   # --- Hyprland (minimal, bar only) -------------------------------------------
   wayland.windowManager.hyprland = {
     enable = true;
+    configType = "hyprlang"; # our settings are hyprlang, not lua
     settings = {
       # HiDPI laptop screen: 2x scale
       monitor = ", preferred, auto, 2";
