@@ -1,14 +1,10 @@
-{
-  pkgs,
-  serpantinum,
-  ...
-}:
+{ pkgs, ... }:
 
 {
   home.username = "daniel";
   home.homeDirectory = "/home/daniel";
 
-  # --- Hyprland (user-side config) -------------------------------------------
+  # --- Hyprland (minimal, bar only) -------------------------------------------
   wayland.windowManager.hyprland = {
     enable = true;
     settings = {
@@ -17,7 +13,6 @@
 
       env = [
         "XCURSOR_SIZE,24"
-        "QT_QPA_PLATFORMTHEME,qt5ct"
       ];
 
       input = {
@@ -38,18 +33,12 @@
 
       decoration = {
         rounding = 8;
-        blur = {
-          enabled = true;
-          size = 3;
-          passes = 1;
-        };
       };
 
       animations.enabled = true;
 
       exec-once = [
-        # Serpantinum desktop shell (Quickshell); entry component is Main.qml
-        "quickshell -c serpantinum Main.qml"
+        "waybar" # the only shell component: a bar
       ];
 
       bind = [
@@ -73,31 +62,58 @@
     };
   };
 
-  # --- Serpantinum via Quickshell ---------------------------------------------
-  # The upstream repo is vendored as a flake input (see flake.nix). Its QML
-  # entry point lives at src/quickshell/ inside the repo, so we point the
-  # quickshell config at that subdirectory — then ~/.config/quickshell/serpantinum
-  # contains shell.qml/Main.qml at its root, as quickshell expects.
-  programs.quickshell = {
+  # --- Waybar (the bar) ---------------------------------------------------------
+  programs.waybar = {
     enable = true;
-    package = pkgs.quickshell;
-    # configs is an attrset of name -> path; flake inputs are attrsets,
-    # so pass the store path via .outPath
-    configs = {
-      serpantinum = "${serpantinum.outPath}/src/quickshell";
+    settings = {
+      mainBar = {
+        layer = "top";
+        position = "top";
+        height = 28;
+        modules-left = [ "hyprland/workspaces" ];
+        modules-center = [ "clock" ];
+        modules-right = [
+          "battery"
+          "network"
+          "pulseaudio"
+        ];
+        clock = {
+          format = "{:%Y-%m-%d  %H:%M}";
+          tooltip-format = "{:%A, %d. %B %Y}";
+        };
+        battery = {
+          format = "{icon} {capacity}%";
+          format-icons = [
+            "󰁺"
+            "󰁻"
+            "󰁼"
+            "󰁽"
+            "󰁾"
+            "󰁿"
+            "󰂀"
+            "󰂁"
+            "󰂂"
+            "󰁹"
+          ];
+        };
+        network = {
+          format-wifi = "󰤨 {essid}";
+          format-ethernet = "󰈀 {ipaddr}";
+          format-disconnected = "󰤭 offline";
+        };
+        pulseaudio = {
+          format = "󰕾 {volume}%";
+          format-muted = "󰖁 muted";
+        };
+      };
     };
-    activeConfig = "serpantinum";
   };
 
-  # --- User packages ------------------------------------------------------------
+  # --- Minimal user packages ------------------------------------------------------
   home.packages = with pkgs; [
-    rofi
+    rofi # app launcher (SUPER+D)
     waybar
-    swaynotificationcenter
-    grim
-    slurp
     wl-clipboard
-    capitaine-cursors
   ];
 
   programs.git = {
