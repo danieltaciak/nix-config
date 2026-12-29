@@ -35,7 +35,7 @@
 
   # --- Locale / timezone / keyboard ---------------------------------------
   time.timeZone = "Europe/Berlin";
-  i18n.defaultLocale = "en_US.UTF-8";
+  i18n.defaultLocale = "en_US.UTF-8"; # system language stays English; keyboard is de
   i18n.supportedLocales = [
     "en_US.UTF-8/UTF-8"
     "de_DE.UTF-8/UTF-8"
@@ -64,12 +64,15 @@
     xwayland.enable = true;
   };
 
-  # Login via greetd/tuigreet, launching Hyprland directly.
+  # uwsm: session manager — launching Hyprland directly is discouraged
+  programs.uwsm.enable = true;
+
+  # Login via greetd/tuigreet, launching Hyprland through uwsm.
   services.greetd = {
     enable = true;
     settings = {
       default_session = {
-        command = "${pkgs.tuigreet}/bin/tuigreet --time --cmd Hyprland";
+        command = "${pkgs.tuigreet}/bin/tuigreet --time --cmd ${pkgs.uwsm}/bin/uwsm start hyprland.desktop";
         user = "greeter";
       };
     };
