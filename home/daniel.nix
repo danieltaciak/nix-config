@@ -31,6 +31,7 @@ let
       hl.exec_cmd("${lib.getExe pkgs.waybar}")
       hl.exec_cmd("${lib.getExe pkgs.mako}")
       hl.exec_cmd("${pkgs.wl-clipboard}/bin/wl-paste --watch ${lib.getExe pkgs.cliphist} store")
+      hl.exec_cmd("${lib.getExe pkgs.swaybg} -i ${wallpaper} -m fill")
     end
   '';
 in
@@ -110,7 +111,7 @@ in
           preserve_split = true;
         };
 
-        # hyprpaper owns the background; don't draw Hyprland's mascot wallpaper.
+        # swaybg owns the background; don't draw Hyprland's mascot wallpaper.
         misc = {
           force_default_wallpaper = 0;
         };
@@ -409,25 +410,15 @@ in
   };
 
   # --- Wallpaper --------------------------------------------------------------
-  services.hyprpaper = {
-    enable = true;
-    settings = {
-      ipc = "on";
-      splash = false;
-      preload = [ "${wallpaper}" ];
-      wallpaper = [
-        {
-          monitor = "";
-          path = "${wallpaper}";
-          fit_mode = "cover";
-        }
-      ];
-    };
-  };
+  # swaybg, not hyprpaper. hyprpaper 0.8 renders through GBM/EGL and on this
+  # VM's QXL GPU it cannot allocate a buffer at 2560x1600 (16.4 MB, at the
+  # default 16 MB VGA memory), so it runs but paints nothing:
+  #   GBM: Failed to allocate a GBM buffer: bo null
+  # swaybg blits through wl_shm in system RAM and needs no GPU buffer.
+  # On the compositor's side it is launched from the sessionStart hook.
 
   # --- Wallpaper: writable copy -----------------------------------------------
-  # hyprpaper reads the image from the read-only store path, so `hyprctl` can't
-  # swap it at runtime and the file can't be edited in place. Seed a writable
+  # The wallpaper lives in the read-only store, so it can't be edited in place. Seed a writable
   # copy in ~/Pictures. It is only created when missing, so if you replace the
   # image later a rebuild will never overwrite your version.
   home.activation.seedWallpaper =
@@ -485,6 +476,7 @@ in
     grim
     slurp
     nerd-fonts.jetbrains-mono # glyphs in the bar
+    swaybg # wallpaper (wl_shm; hyprpaper cannot allocate on QXL)
   ];
 
   programs.git = {
