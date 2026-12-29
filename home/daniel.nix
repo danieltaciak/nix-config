@@ -28,6 +28,10 @@ in
   wayland.windowManager.hyprland = {
     enable = true;
     configType = "lua"; # Hyprland 0.57+ reads hyprland.lua, not hyprland.conf
+    # uwsm already owns the systemd session. Leaving HM's integration on makes it
+    # emit a start hook that runs `systemctl --user stop hyprland-session.target`,
+    # which tears the compositor's unit down -> clean `exit 0` back to the greeter.
+    systemd.enable = false;
     settings = {
       # HiDPI laptop screen: 2x scale
       monitor = {
