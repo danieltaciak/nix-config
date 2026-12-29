@@ -176,7 +176,7 @@ in
         };
 
         "hyprland/language" = {
-          format = "{short}";
+          format = " {short}";
         };
 
         clock = {
@@ -185,35 +185,48 @@ in
         };
 
         cpu = {
-          format = "cpu {usage}%";
+          format = " {usage}%";
           interval = 5;
         };
 
         memory = {
-          format = "mem {percentage}%";
+          format = " {percentage}%";
           interval = 5;
         };
 
         temperature = {
-          format = "temp {temperatureC}°";
+          format = " {temperatureC}°";
           critical-threshold = 80;
         };
 
         pulseaudio = {
-          format = "vol {volume}%";
-          format-muted = "vol mute";
+          format = "{icon} {volume}%";
+          format-muted = " mute";
+          format-icons = [
+            ""
+            ""
+            ""
+          ];
           on-click = "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle";
         };
 
         network = {
-          format-wifi = "{essid}";
-          format-ethernet = "eth";
-          format-disconnected = "offline";
+          format-wifi = " {essid}";
+          format-ethernet = " eth";
+          format-disconnected = " offline";
           tooltip-format = "{ifname}";
         };
 
         battery = {
-          format = "{capacity}%";
+          format = "{icon} {capacity}%";
+          format-charging = " {capacity}%";
+          format-icons = [
+            ""
+            ""
+            ""
+            ""
+            ""
+          ];
           states = {
             warning = 30;
             critical = 15;
@@ -224,8 +237,8 @@ in
 
     style = ''
       * {
-        font-family: monospace;
-        font-size: 11px;
+        font-family: "JetBrainsMono Nerd Font", monospace;
+        font-size: 12px;
         border: none;
         border-radius: 0;
         min-height: 0;
@@ -310,7 +323,7 @@ in
         {
           monitor = "";
           text = "$TIME";
-          font_family = "monospace";
+          font_family = "JetBrainsMono Nerd Font";
           font_size = 64;
           color = "rgba(235, 235, 235, 1.0)";
           position = "0, 120";
@@ -371,7 +384,7 @@ in
       border-size = 1;
       border-radius = 6;
       default-timeout = 6000;
-      font = "monospace 10";
+      font = "JetBrainsMono Nerd Font 10";
       width = 340;
       anchor = "top-right";
       margin = 8;
@@ -404,6 +417,7 @@ in
     cliphist
     grim
     slurp
+    nerd-fonts.jetbrains-mono # glyphs in the bar
   ];
 
   programs.git = {
