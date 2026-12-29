@@ -1,12 +1,11 @@
 { lib, pkgs, ... }:
 
 let
-  # Hyprland 0.57 dropped the hyprlang (.conf) format: it reads hyprland.lua only.
-  # So the HM module must generate Lua (configType = "lua"), and settings map to
-  # `hl.<name>(...)` calls. Dispatchers are raw Lua, hence mkLuaInline.
+  # Hyprland 0.57+ reads hyprland.lua only: settings map to `hl.<name>(...)`
+  # calls and dispatchers are raw Lua, hence mkLuaInline.
   lua = lib.generators.mkLuaInline;
 
-  # keybind helper: bind "SUPER + Return" "hl.dsp.exec_cmd(\"kitty\")"
+  # bind "SUPER + Q" "hl.dsp.window.close()"
   bind = keys: dispatch: {
     _args = [
       keys
@@ -18,25 +17,39 @@ let
     (bind "SUPER + ${toString n}" "hl.dsp.focus({ workspace = ${toString n} })")
     (bind "SUPER + SHIFT + ${toString n}" "hl.dsp.window.move({ workspace = ${toString n} })")
   ]) [ 1 2 3 4 ];
+
+  wallpaper = ./wallpapers/great_wave_of_kanagawa.jpg;
+
+  # One hyprland.start hook launches the whole session. These programs are all
+  # started explicitly rather than through HM systemd units: those hook into
+  # wayland.systemd.target, which is unreliable now that uwsm drives the session.
+  sessionStart = lua ''
+    function()
+      hl.exec_cmd("${lib.getExe pkgs.waybar}")
+      hl.exec_cmd("${lib.getExe pkgs.mako}")
+      hl.exec_cmd("${pkgs.wl-clipboard}/bin/wl-paste --watch ${lib.getExe pkgs.cliphist} store")
+    end
+  '';
 in
 
 {
   home.username = "daniel";
   home.homeDirectory = "/home/daniel";
 
-  # --- Hyprland (minimal, bar only) -------------------------------------------
+  # --- Hyprland ---------------------------------------------------------------
   wayland.windowManager.hyprland = {
     enable = true;
-    configType = "lua"; # Hyprland 0.57+ reads hyprland.lua, not hyprland.conf
-    # uwsm already owns the systemd session. Leaving HM's integration on makes it
-    # emit a start hook that runs `systemctl --user stop hyprland-session.target`,
-    # which tears the compositor's unit down -> clean `exit 0` back to the greeter.
+    configType = "lua";
+    # uwsm owns the systemd session. With HM's integration on, it emits a hook
+    # running `systemctl --user stop hyprland-session.target`, which tears the
+    # compositor unit down -> clean `exit 0` straight back to the greeter.
     systemd.enable = false;
     settings = {
-      # HiDPI laptop screen: 2x scale
+      # highres picks 2560x1600 in the VM and the native panel on real hardware.
+      # At scale 2 that is 1280x800 logical.
       monitor = {
         output = "";
-        mode = "preferred";
+        mode = "highres";
         position = "auto";
         scale = 2;
       };
@@ -69,15 +82,16 @@ in
           gaps_in = 5;
           gaps_out = 10;
           border_size = 2;
+          # Monochrome: light grey fading to mid grey.
           col = {
             active_border = {
               colors = [
-                "rgba(89b4faff)"
-                "rgba(b4befeff)"
+                "rgba(d0d0d0ff)"
+                "rgba(707070ff)"
               ];
               angle = 45;
             };
-            inactive_border = "rgba(595959aa)";
+            inactive_border = "rgba(4a4a4aaa)";
           };
         };
 
@@ -88,27 +102,43 @@ in
         animations = {
           enabled = true;
         };
+
+        dwindle = {
+          preserve_split = true;
+        };
+
+        # hyprpaper owns the background; don't draw Hyprland's mascot wallpaper.
+        misc = {
+          force_default_wallpaper = 0;
+        };
       };
 
-      # exec-once equivalent in the Lua config: a start hook.
-      # (HM's lua mode reserves `exec-once` for systemd integration only.)
-      # Absolute path: the bar must not depend on the session PATH under uwsm.
       on = {
         _args = [
           "hyprland.start"
-          (lua ''
-            function()
-              hl.exec_cmd("${lib.getExe pkgs.waybar}")
-            end
-          '')
+          sessionStart
         ];
       };
 
       bind = [
-        (bind "SUPER + Return" ''hl.dsp.exec_cmd("kitty")'')
-        (bind "SUPER + D" ''hl.dsp.exec_cmd("rofi -show drun")'')
+        (bind "SUPER + Return" ''hl.dsp.exec_cmd("${lib.getExe pkgs.kitty}")'')
+        (bind "SUPER + D" ''hl.dsp.exec_cmd("${lib.getExe pkgs.rofi} -show drun")'')
         (bind "SUPER + Q" "hl.dsp.window.close()")
         (bind "SUPER + M" "hl.dsp.exit()")
+        (bind "SUPER + F" "hl.dsp.window.fullscreen()")
+        (bind "SUPER + SHIFT + space" ''hl.dsp.window.float({ action = "toggle" })'')
+        (bind "SUPER + L" ''hl.dsp.exec_cmd("${lib.getExe pkgs.hyprlock}")'')
+
+        # clipboard history (rofi + cliphist)
+        (bind "SUPER + V" ''
+          hl.dsp.exec_cmd([[sh -c '${lib.getExe pkgs.cliphist} list | ${lib.getExe pkgs.rofi} -dmenu -p clipboard | ${lib.getExe pkgs.cliphist} decode | ${pkgs.wl-clipboard}/bin/wl-copy']])
+        '')
+
+        # region screenshot: save to ~/Pictures/Screenshots and copy to clipboard
+        (bind "SUPER + SHIFT + S" ''
+          hl.dsp.exec_cmd([[sh -c 'd="$HOME/Pictures/Screenshots"; mkdir -p "$d"; f="$d/$(date +%F_%H-%M-%S).png"; ${lib.getExe pkgs.grim} -g "$(${lib.getExe pkgs.slurp})" "$f" && ${pkgs.wl-clipboard}/bin/wl-copy < "$f"']])
+        '')
+
         (bind "SUPER + left" ''hl.dsp.focus({ direction = "left" })'')
         (bind "SUPER + right" ''hl.dsp.focus({ direction = "right" })'')
         (bind "SUPER + up" ''hl.dsp.focus({ direction = "up" })'')
@@ -117,58 +147,263 @@ in
     };
   };
 
-  # --- Waybar (the bar) ---------------------------------------------------------
+  # --- Waybar: flat, full width, monochrome -----------------------------------
   programs.waybar = {
     enable = true;
+    # systemd integration stays off (its default); the sessionStart hook owns
+    # waybar so there is exactly one bar and no dependency on session targets.
     settings = {
       mainBar = {
         layer = "top";
         position = "top";
         height = 28;
+        spacing = 0;
         modules-left = [ "hyprland/workspaces" ];
         modules-center = [ "clock" ];
         modules-right = [
-          "battery"
-          "network"
+          "hyprland/language"
+          "cpu"
+          "memory"
+          "temperature"
           "pulseaudio"
+          "network"
+          "battery"
         ];
+
+        "hyprland/workspaces" = {
+          format = "{name}";
+          on-click = "activate";
+        };
+
+        "hyprland/language" = {
+          format = "{short}";
+        };
+
         clock = {
-          format = "{:%Y-%m-%d  %H:%M}";
+          format = "{:%H:%M}";
           tooltip-format = "{:%A, %d. %B %Y}";
         };
-        battery = {
-          format = "{icon} {capacity}%";
-          format-icons = [
-            "󰁺"
-            "󰁻"
-            "󰁼"
-            "󰁽"
-            "󰁾"
-            "󰁿"
-            "󰂀"
-            "󰂁"
-            "󰂂"
-            "󰁹"
-          ];
+
+        cpu = {
+          format = "cpu {usage}%";
+          interval = 5;
         };
-        network = {
-          format-wifi = "󰤨 {essid}";
-          format-ethernet = "󰈀 {ipaddr}";
-          format-disconnected = "󰤭 offline";
+
+        memory = {
+          format = "mem {percentage}%";
+          interval = 5;
         };
+
+        temperature = {
+          format = "temp {temperatureC}°";
+          critical-threshold = 80;
+        };
+
         pulseaudio = {
-          format = "󰕾 {volume}%";
-          format-muted = "󰖁 muted";
+          format = "vol {volume}%";
+          format-muted = "vol mute";
+          on-click = "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle";
+        };
+
+        network = {
+          format-wifi = "{essid}";
+          format-ethernet = "eth";
+          format-disconnected = "offline";
+          tooltip-format = "{ifname}";
+        };
+
+        battery = {
+          format = "{capacity}%";
+          states = {
+            warning = 30;
+            critical = 15;
+          };
         };
       };
     };
+
+    style = ''
+      * {
+        font-family: monospace;
+        font-size: 11px;
+        border: none;
+        border-radius: 0;
+        min-height: 0;
+      }
+
+      window#waybar {
+        background: #121212;
+        color: #8a8a8a;
+        border-bottom: 1px solid #262626;
+      }
+
+      #workspaces button {
+        padding: 0 7px;
+        background: transparent;
+        color: #454545;
+      }
+
+      #workspaces button.active {
+        color: #f0f0f0;
+      }
+
+      #workspaces button:hover {
+        color: #c8c8c8;
+        background: #1c1c1c;
+        box-shadow: none;
+        text-shadow: none;
+      }
+
+      #clock {
+        color: #f0f0f0;
+        padding: 0 12px;
+        letter-spacing: 1px;
+      }
+
+      #language,
+      #cpu,
+      #memory,
+      #temperature,
+      #pulseaudio,
+      #network,
+      #battery {
+        padding: 0 9px;
+        color: #808080;
+      }
+
+      #battery.charging {
+        color: #f0f0f0;
+      }
+
+      #battery.warning {
+        color: #c8c8c8;
+      }
+
+      #battery.critical,
+      #temperature.critical {
+        color: #121212;
+        background: #e0e0e0;
+      }
+    '';
   };
 
-  # --- Minimal user packages ------------------------------------------------------
+  # --- Lock / idle ------------------------------------------------------------
+  programs.hyprlock = {
+    enable = true;
+    settings = {
+      general = {
+        hide_cursor = true;
+        ignore_empty_input = true;
+      };
+
+      background = [
+        {
+          monitor = "";
+          path = "screenshot";
+          color = "rgba(18, 18, 18, 1.0)";
+          blur_passes = 3;
+          blur_size = 8;
+        }
+      ];
+
+      label = [
+        {
+          monitor = "";
+          text = "$TIME";
+          font_family = "monospace";
+          font_size = 64;
+          color = "rgba(235, 235, 235, 1.0)";
+          position = "0, 120";
+          halign = "center";
+          valign = "center";
+        }
+      ];
+
+      input-field = [
+        {
+          monitor = "";
+          size = "220, 44";
+          outline_thickness = 2;
+          dots_size = 0.2;
+          dots_spacing = 0.4;
+          outer_color = "rgba(210, 210, 210, 1.0)";
+          inner_color = "rgba(18, 18, 18, 0.85)";
+          font_color = "rgba(230, 230, 230, 1.0)";
+          fade_on_empty = false;
+          placeholder_text = "password";
+          position = "0, -60";
+          halign = "center";
+          valign = "center";
+        }
+      ];
+    };
+  };
+
+  services.hypridle = {
+    enable = true;
+    settings = {
+      general = {
+        lock_cmd = "pidof hyprlock || ${lib.getExe pkgs.hyprlock}";
+        before_sleep_cmd = "loginctl lock-session";
+      };
+
+      listener = [
+        {
+          timeout = 300; # lock after 5 minutes idle
+          on-timeout = "loginctl lock-session";
+        }
+        {
+          timeout = 480; # then blank the screen
+          on-timeout = "hyprctl dispatch dpms off";
+          on-resume = "hyprctl dispatch dpms on";
+        }
+      ];
+    };
+  };
+
+  # --- Notifications ----------------------------------------------------------
+  services.mako = {
+    enable = true;
+    settings = {
+      background-color = "#141414ee";
+      text-color = "#d0d0d0";
+      border-color = "#2a2a2a";
+      border-size = 1;
+      border-radius = 6;
+      default-timeout = 6000;
+      font = "monospace 10";
+      width = 340;
+      anchor = "top-right";
+      margin = 8;
+      padding = 10;
+    };
+  };
+
+  # --- Wallpaper --------------------------------------------------------------
+  services.hyprpaper = {
+    enable = true;
+    settings = {
+      ipc = "on";
+      splash = false;
+      preload = [ "${wallpaper}" ];
+      wallpaper = [
+        {
+          monitor = "";
+          path = "${wallpaper}";
+          fit_mode = "cover";
+        }
+      ];
+    };
+  };
+
+  # --- Packages ---------------------------------------------------------------
   home.packages = with pkgs; [
-    rofi # app launcher (SUPER+D)
-    waybar
+    kitty
+    rofi
     wl-clipboard
+    cliphist
+    grim
+    slurp
   ];
 
   programs.git = {
