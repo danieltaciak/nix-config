@@ -409,6 +409,19 @@ in
     };
   };
 
+  # --- Wallpaper: writable copy -----------------------------------------------
+  # hyprpaper reads the image from the read-only store path, so `hyprctl` can't
+  # swap it at runtime and the file can't be edited in place. Seed a writable
+  # copy in ~/Pictures. It is only created when missing, so if you replace the
+  # image later a rebuild will never overwrite your version.
+  home.activation.seedWallpaper =
+    lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      _wall="$HOME/Pictures/Wallpapers/great_wave_of_kanagawa.jpg"
+      if [ ! -e "$_wall" ]; then
+        $DRY_RUN_CMD install -D -m 0644 ${wallpaper} "$_wall"
+      fi
+    '';
+
   # --- Packages ---------------------------------------------------------------
   home.packages = with pkgs; [
     kitty
